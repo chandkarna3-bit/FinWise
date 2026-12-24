@@ -10,7 +10,11 @@ from utils.prompts import FINWISE_SYSTEM_PROMPT
 # 1. LOAD ENVIRONMENT VARIABLES
 # ==========================================
 load_dotenv()
-API_KEY = os.getenv("GEMINI_API_KEY")
+
+try:
+    API_KEY = st.secrets["GEMINI_API_KEY"]
+except Exception:
+    API_KEY = os.getenv("GEMINI_API_KEY")
 # ==========================================
 # 2. STREAMLIT PAGE CONFIGURATION
 # ==========================================
