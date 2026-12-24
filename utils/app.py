@@ -10,7 +10,11 @@ from utils.prompts import FINWISE_SYSTEM_PROMPT
 # 1. LOAD ENVIRONMENT VARIABLES
 # ==========================================
 load_dotenv()
-API_KEY = os.getenv("GEMINI_API_KEY")
+try:
+    API_KEY = st.secrets["GEMINI_API_KEY"]
+except Exception:
+    API_KEY = os.getenv("GEMINI_API_KEY")
+
 # ==========================================
 # 2. STREAMLIT PAGE CONFIGURATION
 # ==========================================
@@ -178,10 +182,15 @@ user_input = st.chat_input(
 
 # ==========================================
 # 10. PROCESS USER MESSAGE
+# =======================================
+
+# ==========================================
+# 10. PROCESS USER MESSAGE AND GEMINI RESPONSE
 # ==========================================
 
 if user_input:
 
+    # Save user message
     st.session_state.messages.append({
         "role": "user",
         "content": user_input
@@ -190,98 +199,51 @@ if user_input:
     with st.chat_message("user"):
         st.markdown(user_input)
 
-
-    # ======================================
-    # 11. PREPARE CONVERSATION CONTEXT
-    # ======================================
-
-    conversation = ""
-
-    for message in st.session_state.messages[-10:]:
-
-        conversation += (
-            f'{message["role"]}: {message["content"]}\n'
-        )
-
-
-    full_prompt = (
-        FINWISE_SYSTEM_PROMPT
-        + "\n\nConversation:\n"
-        + conversation
-        + "\nFinWise:"
-    )
-
-
-    # ======================================
-    # 12. GENERATE AI RESPONSE
-    # ======================================
-
+    # Generate Gemini response
     with st.chat_message("assistant"):
 
         with st.spinner("FinWise is thinking..."):
 
             try:
+                # Prepare recent conversation history
+                chat_history = ""
 
-                # Retry mechanism for temporary 503 errors
-                for attempt in range(3):
+                for msg in st.session_state.messages[-11:-1]:
+                    role = "User" if msg["role"] == "user" else "FinWise"
+                    chat_history += f"{role}: {msg['content']}\n"
 
-                    try:
+                full_prompt = f"""
+                {FINWISE_SYSTEM_PROMPT}
 
-                        response = client.models.generate_content(
-                            model="gemini-3.5-flash-lite",
-                            contents=full_prompt
-                        )
+                Previous conversation:
+                {chat_history}
 
-                        break
+                New user question:
+                {user_input}
 
-                    except Exception as e:
+                Answer the user's question clearly.
+                First identify the relevant financial category.
+                """
 
-                        if "503" in str(e) and attempt < 2:
-
-                            wait_time = 2 ** (attempt + 1)
-
-                            st.warning(
-                                f"Gemini is busy. Retrying "
-                                f"in {wait_time} seconds..."
-                            )
-
-                            time.sleep(wait_time)
-
-                        else:
-                            raise
-
-
-                # Extract AI response
-                answer = response.text
-
-                if not answer:
-                    raise ValueError(
-                        "Gemini returned an empty response."
-                    )
-
-                # Display response
-                st.markdown(answer)
-
-                # Save response in chat history
-                st.session_state.messages.append({
-                    "role": "assistant",
-                    "content": answer
-                })
-
-
-            # ==================================
-            # 13. ERROR HANDLING
-            # ==================================
-
-            except Exception as e:
-
-                st.error(
-                    "Unable to generate a response. "
-                    "Please check your internet connection, "
-                    "API key and Gemini model availability."
+                response = client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=full_prompt
                 )
 
-                st.caption(f"Error details: {str(e)}")
+                answer = response.text
+
+                if answer:
+                    st.markdown(answer)
+
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": answer
+                    })
+                else:
+                    st.warning("Gemini returned an empty response.")
+
+            except Exception as e:
+                st.error(f"Unable to generate response: {e}")
 
 # ==========================================
 # 14. SMART BUDGET PLANNER
